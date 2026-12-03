@@ -11,7 +11,7 @@ program
 program
   .command('bot')
   .description('Monitor and reschedule visa appointments')
-  .requiredOption('-c, --current <date>', 'current booked date')
+  .option('-c, --current <date>', 'only book dates before this (defaults to the appointment shown on the portal)')
   .option('-t, --target <date>', 'target date to stop at')
   .option('-m, --min <date>', 'minimum date acceptable')
   .option('--dry-run', 'only log what would be booked without actually booking')
@@ -19,7 +19,7 @@ program
 
 // Default command for backward compatibility
 program
-  .requiredOption('-c, --current <date>', 'current booked date')
+  .option('-c, --current <date>', 'only book dates before this (defaults to the appointment shown on the portal)')
   .option('-t, --target <date>', 'target date to stop at')
   .option('-m, --min <date>', 'minimum date acceptable')
   .option('--dry-run', 'only log what would be booked without actually booking')

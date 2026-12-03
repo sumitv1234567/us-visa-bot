@@ -1,6 +1,22 @@
 import { VisaHttpClient } from './client.js';
 import { log } from './utils.js';
 
+// Thrown when the portal says this applicant has no reschedules left.
+export class RescheduleLimitError extends Error {
+  constructor(message) {
+    super(message || 'Maximum number of reschedules reached');
+    this.name = 'RescheduleLimitError';
+  }
+}
+
+// Thrown for situations where retrying would be unsafe or pointless.
+export class FatalBotError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'FatalBotError';
+  }
+}
+
 export class Bot {
   constructor(config, options = {}) {
     this.config = config;
@@ -8,9 +24,29 @@ export class Bot {
     this.client = new VisaHttpClient(this.config.locale, this.config.email, this.config.password);
   }
 
+  // Logs in, checks reschedules are still allowed, and reads the real appointment.
+  // Returns { headers, current } where current is { date, time, text } or null.
   async initialize() {
     log('Initializing visa bot...');
-    return await this.client.login();
+    const headers = await this.client.login();
+
+    const status = await this.client.getRescheduleStatus(headers, this.config.scheduleId);
+    if (!status.allowed) {
+      if (this.dryRun) {
+        log(`[DRY RUN] Portal says: ${status.message || 'Limit Reached'} (continuing because this is a dry run)`);
+      } else {
+        throw new RescheduleLimitError(status.message);
+      }
+    }
+
+    const current = await this.client.getCurrentAppointment(headers);
+    if (current) {
+      log(`Portal shows current appointment: ${current.date} ${current.time}`);
+    } else {
+      log('WARNING: could not read the current appointment from the portal');
+    }
+
+    return { headers, current };
   }
 
   async checkAvailableDate(sessionHeaders, currentBookedDate, minDate) {
@@ -48,11 +84,12 @@ export class Bot {
     // Sort dates and return the earliest one
     goodDates.sort();
     const earliestDate = goodDates[0];
-    
+
     log(`found ${goodDates.length} good dates: ${goodDates.join(', ')}, using earliest: ${earliestDate}`);
     return earliestDate;
   }
 
+  // Tries to book `date`. Returns the date the portal confirms, or null if not booked.
   async bookAppointment(sessionHeaders, date) {
     const time = await this.client.checkAvailableTime(
       sessionHeaders,
@@ -63,15 +100,16 @@ export class Bot {
 
     if (!time) {
       log(`no available time slots for date ${date}`);
-      return false;
+      return null;
     }
 
     if (this.dryRun) {
       log(`[DRY RUN] Would book appointment at ${date} ${time} (not actually booking)`);
-      return true;
+      return date;
     }
 
-    await this.client.book(
+    log(`attempting to book ${date} ${time}`);
+    const result = await this.client.book(
       sessionHeaders,
       this.config.scheduleId,
       this.config.facilityId,
@@ -79,8 +117,30 @@ export class Bot {
       time
     );
 
-    log(`booked time at ${date} ${time}`);
-    return true;
+    if (result.limitReached) {
+      throw new RescheduleLimitError(result.message);
+    }
+
+    // Trust only what the portal now shows as the appointment.
+    const current = await this.client.getCurrentAppointment(sessionHeaders);
+    if (current && current.date === date) {
+      log(`BOOKED and confirmed on portal: ${current.date} ${current.time}`);
+      return current.date;
+    }
+
+    if (!current) {
+      // We can't tell whether the reschedule went through; stop rather than risk using up more reschedules.
+      throw new FatalBotError(
+        `booking of ${date} ${time} could not be verified (could not read appointment from portal; ` +
+        `response HTTP ${result.status}, page "${result.title}"). Check the portal manually before restarting.`
+      );
+    }
+
+    log(
+      `booking NOT confirmed: portal still shows ${current.date} ${current.time}` +
+      ` (response HTTP ${result.status}, page "${result.title}"${result.message ? `, message: ${result.message}` : ''})`
+    );
+    return null;
   }
 
 }
