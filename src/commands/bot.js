@@ -6,7 +6,9 @@ const COOLDOWN = 3600; // 1 hour in seconds
 
 // The bot only books dates strictly earlier than this.
 // It is the real appointment read from the portal, further capped by -c if that is earlier.
-function resolveCurrentDate(portalDate, cap) {
+// `current` is what the portal shows: { date, ... }, { date: null } when nothing is booked, or null if unreadable.
+function resolveCurrentDate(current, cap) {
+  const portalDate = current && current.date;
   if (portalDate && cap) {
     if (cap < portalDate) {
       log(`Only booking dates before ${cap} (-c); portal appointment is ${portalDate}`);
@@ -19,10 +21,14 @@ function resolveCurrentDate(portalDate, cap) {
   }
   if (portalDate) return portalDate;
   if (cap) {
-    log(`Using -c ${cap} because the portal appointment could not be read`);
+    log(current
+      ? `No appointment booked yet; only booking dates before ${cap} (-c)`
+      : `Using -c ${cap} because the portal appointment could not be read`);
     return cap;
   }
-  throw new FatalBotError('Could not read the current appointment from the portal and no -c date was given');
+  throw new FatalBotError(current
+    ? 'No appointment is booked yet; pass -c to set the latest date the bot may book (it books dates before -c)'
+    : 'Could not read the current appointment from the portal and no -c date was given');
 }
 
 export async function botCommand(options) {
@@ -51,7 +57,7 @@ export async function botCommand(options) {
   while (true) {
     try {
       const { headers: sessionHeaders, current } = await bot.initialize();
-      let currentBookedDate = resolveCurrentDate(current && current.date, cap);
+      let currentBookedDate = resolveCurrentDate(current, cap);
       log(`Initializing with current date ${currentBookedDate}`);
 
       while (true) {

@@ -102,10 +102,17 @@ export class VisaHttpClient {
   }
 
   // Reads the current consular appointment from the account page.
-  // Returns { date: 'YYYY-MM-DD', time: 'HH:MM', text } or null if it can't be found.
+  // Returns { date: 'YYYY-MM-DD', time: 'HH:MM', text } when one is booked,
+  // { date: null, time: null, text: '' } when the account page loaded but has no appointment yet,
+  // or null if the page couldn't be read.
   async getCurrentAppointment(headers) {
     const $ = await this._htmlRequest(`${this.baseUri}/account`, headers);
-    const text = $('.consular-appt').first().text().replace(/\s+/g, ' ').trim();
+    const appt = $('.consular-appt').first();
+    if (!appt.length) {
+      // A logged-in account page links to the schedule; without an appointment block nothing is booked yet.
+      return $('a[href*="/schedule/"]').length ? { date: null, time: null, text: '' } : null;
+    }
+    const text = appt.text().replace(/\s+/g, ' ').trim();
     const parsed = parseAppointmentText(text);
     return parsed ? { ...parsed, text } : null;
   }

@@ -53,8 +53,10 @@ export class Bot {
     }
 
     const current = await this.client.getCurrentAppointment(headers);
-    if (current) {
+    if (current && current.date) {
       log(`Portal shows current appointment: ${current.date} ${current.time}`);
+    } else if (current) {
+      log('Portal shows no appointment booked yet');
     } else {
       log('WARNING: could not read the current appointment from the portal');
     }
@@ -150,7 +152,7 @@ export class Bot {
     }
 
     log(
-      `booking NOT confirmed: portal still shows ${current.date} ${current.time}` +
+      `booking NOT confirmed: portal still shows ${current.date ? `${current.date} ${current.time}` : 'no appointment'}` +
       ` (response HTTP ${result.status}, page "${result.title}"${result.message ? `, message: ${result.message}` : ''})`
     );
     return null;
