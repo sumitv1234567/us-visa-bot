@@ -17,7 +17,8 @@ export function getConfig() {
 }
 
 function validateConfig(config) {
-  const required = ['email', 'password', 'scheduleId', 'facilityId', 'locale'];
+  // scheduleId is optional: the bot reads it from the account page when it's not set.
+  const required = ['email', 'password', 'facilityId', 'locale'];
   const missing = required.filter(key => !config[key]);
 
   if (missing.length > 0) {

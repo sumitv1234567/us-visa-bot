@@ -110,6 +110,16 @@ export class VisaHttpClient {
     return parsed ? { ...parsed, text } : null;
   }
 
+  // Lists the schedule IDs linked from the account page (one per application).
+  async getScheduleIds(headers) {
+    const $ = await this._htmlRequest(`${this.baseUri}/account`, headers);
+    const ids = $('a[href*="/schedule/"]')
+      .map((i, a) => ($(a).attr('href').match(/\/schedule\/(\d+)\//) || [])[1])
+      .get()
+      .filter(Boolean);
+    return [...new Set(ids)];
+  }
+
   // Checks whether the reschedule page is usable or shows "Limit Reached".
   async getRescheduleStatus(headers, scheduleId) {
     const $ = await this._htmlRequest(`${this.baseUri}/schedule/${scheduleId}/appointment`, headers);

@@ -30,6 +30,19 @@ export class Bot {
     log('Initializing visa bot...');
     const headers = await this.client.login();
 
+    if (!this.config.scheduleId) {
+      const ids = await this.client.getScheduleIds(headers);
+      if (ids.length === 0) {
+        throw new FatalBotError('Could not find a schedule ID on the account page; set SCHEDULE_ID in .env');
+      }
+      if (ids.length > 1) {
+        throw new FatalBotError(`Account has several schedules (${ids.join(', ')}); set SCHEDULE_ID in .env to pick one`);
+      }
+      // Stored on the config so later re-logins reuse it.
+      this.config.scheduleId = ids[0];
+      log(`Using schedule ID ${ids[0]} (found on account page)`);
+    }
+
     const status = await this.client.getRescheduleStatus(headers, this.config.scheduleId);
     if (!status.allowed) {
       if (this.dryRun) {

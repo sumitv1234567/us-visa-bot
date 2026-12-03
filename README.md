@@ -42,7 +42,7 @@ Create a `.env` file in the project root with your credentials:
 EMAIL=your.email@example.com
 PASSWORD=your_password
 COUNTRY_CODE=your_country_code
-SCHEDULE_ID=your_schedule_id
+SCHEDULE_ID=            # optional, read from your account page when empty
 FACILITY_ID=your_facility_id
 REFRESH_DELAY=3
 ```
@@ -54,56 +54,59 @@ REFRESH_DELAY=3
 | `EMAIL` | Your login email | Your credentials for ais.usvisa-info.com |
 | `PASSWORD` | Your login password | Your credentials for ais.usvisa-info.com |
 | `COUNTRY_CODE` | Your country code | Found in URL: `https://ais.usvisa-info.com/en-{COUNTRY_CODE}/` <br>Examples: `br` (Brazil), `fr` (France), `de` (Germany) |
-| `SCHEDULE_ID` | Your appointment schedule ID | Found in URL when rescheduling: <br>`https://ais.usvisa-info.com/en-{COUNTRY_CODE}/niv/schedule/{SCHEDULE_ID}/continue_actions` |
+| `SCHEDULE_ID` | Your appointment schedule ID (optional) | Leave empty and the bot reads it from your account page. Set it only if your account has several applications. Found in URL when rescheduling: <br>`https://ais.usvisa-info.com/en-{COUNTRY_CODE}/niv/schedule/{SCHEDULE_ID}/continue_actions` |
 | `FACILITY_ID` | Your consulate facility ID | Found in network calls when selecting dates, or inspect the date selector dropdown <br>Example: Paris = `44` |
 | `REFRESH_DELAY` | Seconds between checks | Optional, defaults to 3 seconds |
 
 ## Usage
 
-Run the bot with your current appointment date:
+Run the bot. It reads your current appointment from the portal:
 
 ```bash
-node index.js -c <current_date> [-t <target_date>] [-m <min_date>]
+node src/index.js [-c <date>] [-t <target_date>] [-m <min_date>] [--dry-run]
 ```
 
 ### Command Line Arguments
 
 | Flag | Long Form | Required | Description |
 |------|-----------|----------|-------------|
-| `-c` | `--current` | ✅ | Your current booked interview date (YYYY-MM-DD) |
+| `-c` | `--current` | ❌ | Only book dates before this (YYYY-MM-DD). Defaults to your current appointment read from the portal; an earlier value narrows the window, a later one is ignored |
 | `-t` | `--target` | ❌ | Target date to stop at - exits successfully when reached |
 | `-m` | `--min` | ❌ | Minimum acceptable date - skips dates before this |
+| | `--dry-run` | ❌ | Log what would be booked without booking |
 
 ### Examples
 
 ```bash
-# Basic usage - reschedule to any earlier date
-node index.js -c 2023-06-15
+# Basic usage - reschedule to any date earlier than your current appointment
+node src/index.js
 
-# With target date - stop when you get June 1st or earlier  
-node index.js -c 2023-06-15 -t 2023-06-01
+# With target date - stop when you get June 1st or earlier
+node src/index.js -t 2023-06-01
 
-# With minimum date - only accept dates after May 1st
-node index.js -c 2023-06-15 -m 2023-05-01
+# With minimum date - only accept dates on or after May 1st
+node src/index.js -m 2023-05-01
 
-# With both constraints - only book between May 1st and June 1st
-node index.js -c 2023-06-15 -t 2023-06-01 -m 2023-05-01
+# Book once inside a window (May 1st - June 1st) and stop: uses a single reschedule
+node src/index.js -c 2023-06-02 -t 2023-06-01 -m 2023-05-01
 
 # Get help
-node index.js --help
+node src/index.js --help
 ```
 
 ## How It Behaves
 
 The bot will:
 1. **Log in** to your account using provided credentials
-2. **Check** for available dates every few seconds
-3. **Compare** found dates against your constraints:
-   - Must be earlier than current date (`-c`)
-   - Must be after minimum date (`-m`) if specified
+2. **Read** your schedule ID (if `SCHEDULE_ID` is empty) and current appointment from the account page
+3. **Stop** right away if the portal says the reschedule limit for this applicant is reached
+4. **Check** for available dates every few seconds
+5. **Compare** found dates against your constraints:
+   - Must be earlier than your current appointment (or `-c`, if earlier)
+   - Must be on or after minimum date (`-m`) if specified
    - Will exit successfully if target date (`-t`) is reached
-4. **Book** the appointment automatically if conditions are met
-5. **Continue** monitoring until target is reached or manually stopped
+6. **Book** the appointment if conditions are met, then **verify** it by re-reading the account page; a booking only counts if the portal shows the new date
+7. **Continue** monitoring until target is reached, the reschedule limit is hit, or manually stopped
 
 ## Output Examples
 
